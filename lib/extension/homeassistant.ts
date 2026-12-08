@@ -263,8 +263,16 @@ const NUMERIC_DISCOVERY_LOOKUP: {[s: string]: KeyValue} = {
     power: {device_class: "power", state_class: "measurement"},
     power_phase_b: {device_class: "power", state_class: "measurement"},
     power_phase_c: {device_class: "power", state_class: "measurement"},
+    power_apparent: {device_class: "apparent_power", state_class: "measurement"},
+    power_apparent_phase_b: {device_class: "apparent_power", state_class: "measurement"},
+    power_apparent_phase_c: {device_class: "apparent_power", state_class: "measurement"},
     power_factor: {device_class: "power_factor", enabled_by_default: false, entity_category: "diagnostic", state_class: "measurement"},
+    power_factor_phase_b: {device_class: "power_factor", state_class: "measurement"},
+    power_factor_phase_c: {device_class: "power_factor", state_class: "measurement"},
     power_outage_count: {icon: "mdi:counter", enabled_by_default: false, state_class: "measurement"},
+    power_reactive: {state_class: "measurement"},
+    power_reactive_phase_b: {state_class: "measurement"},
+    power_reactive_phase_c: {state_class: "measurement"},
     precipitation: {device_class: "precipitation", icon: "mdi:weather-rainy", state_class: "total_increasing"},
     precision: {entity_category: "config", icon: "mdi:decimal-comma-increase"},
     pressure: {device_class: "atmospheric_pressure", state_class: "measurement"},
@@ -365,7 +373,7 @@ const ENUM_DISCOVERY_LOOKUP: {[s: string]: KeyValue} = {
     temperature_unit: {entity_category: "config", icon: "mdi:temperature-celsius"},
     thermostat_unit: {entity_category: "config", icon: "mdi:thermometer"},
     update: {device_class: "update"},
-    volume: {entity_category: "config", icon: "mdi: volume-high"},
+    volume: {entity_category: "config", icon: "mdi:volume-high"},
     weather_condition: {icon: "mdi:weather-partly-cloudy"},
     week: {entity_category: "config", icon: "mdi:calendar-clock"},
 } as const;
@@ -653,7 +661,6 @@ export class HomeAssistant extends Extension {
                         brightness: !!hasBrightness,
                         schema: "json",
                         command_topic: true,
-                        brightness_scale: 254,
                         command_topic_prefix: endpointName,
                         state_topic_postfix: endpointName,
                     },
@@ -665,15 +672,21 @@ export class HomeAssistant extends Extension {
                     hasColorTemp ? "color_temp" : null,
                 ].filter((c) => c);
 
+                if (hasBrightness) {
+                    discoveryEntry.discovery_payload.brightness_scale = 254;
+                }
+
                 if (colorModes.length) {
                     discoveryEntry.discovery_payload.supported_color_modes = colorModes;
-                } else {
+                } else if (hasBrightness) {
                     /**
-                     * All bulbs support brightness, note that `brightness` cannot be combined
+                     * Note that `brightness` and 'onoff' cannot be combined
                      * with other color modes.
                      * https://github.com/Koenkk/zigbee2mqtt/issues/26520#issuecomment-2692432058
                      */
                     discoveryEntry.discovery_payload.supported_color_modes = ["brightness"];
+                } else {
+                    discoveryEntry.discovery_payload.supported_color_modes = ["onoff"];
                 }
 
                 if (hasColorTemp) {
@@ -910,7 +923,9 @@ export class HomeAssistant extends Extension {
                 }
 
                 const localTemperature = (firstExpose as zhc.Climate).features.filter(isNumericExpose).find((f) => f.name === "local_temperature");
-                const temperatureSensor = allExposes?.filter(isNumericExpose).find((e) => e.name === "temperature" && e.access & ACCESS_STATE);
+                const temperatureSensor = allExposes
+                    ?.filter(isNumericExpose)
+                    .find((e) => e.name === "temperature" && e.access & ACCESS_STATE && (e.endpoint === undefined || e.endpoint === endpointName));
                 const localTemperatureSensor = allExposes
                     ?.filter(isNumericExpose)
                     .find((e) => e.name === "local_temperature" && e.access & ACCESS_STATE);
